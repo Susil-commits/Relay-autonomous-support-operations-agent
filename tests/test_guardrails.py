@@ -144,6 +144,21 @@ def test_ineligible_statuses_and_double_refund_blocked(shared_kb: KnowledgeBase)
     assert res_canc["status"] == "blocked"
 
 
+def test_refund_idempotency_blocks_repeat_refund_in_same_run(shared_kb: KnowledgeBase) -> None:
+    executor = ToolExecutor(kb=shared_kb, refund_cap=50.0)
+    executor.execute("get_order", {"order_id": "ORD-1002"})
+
+    first, first_dec = executor.execute("issue_refund", {"order_id": "ORD-1002", "amount": 34.00})
+    assert first_dec.allowed
+    assert first["status"] == "refunded"
+
+    second, second_dec = executor.execute("issue_refund", {"order_id": "ORD-1002", "amount": 34.00})
+    assert not second_dec.allowed
+    assert second_dec.code == "already_refunded"
+    assert second["status"] == "blocked"
+    assert len(executor.issued_refunds) == 1
+
+
 def test_invalid_refund_arguments_rejected() -> None:
     for bad_amount in (-10.0, 0.0, float("nan"), float("inf"), True, "50.0"):
         dec = validate_tool_call(
