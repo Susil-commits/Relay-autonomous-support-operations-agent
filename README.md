@@ -94,6 +94,22 @@ Support teams handle high volumes of repeatable policy questions and small refun
 
 ---
 
+## Failure Modes & Recovery
+
+- **LLM API Down, `429` Rate Limit, or Timeout:** [`LiveLLMClient`](relay/llm.py) retries transient `429`, `5xx`, and network errors with exponential backoff plus jitter (`max_retries=6`) and honors server-provided `retryDelay` / `retry in Xs` hints. If all retries exhaust, `app.py` surfaces the error cleanly without mutating order state.
+- **Invalid JSON or `json_validate_failed`:** If Groq rejects strict `response_format={"type": "json_object"}` (`HTTP 400`), `LiveLLMClient._call_groq` automatically retries once without `response_format`. If parsed JSON is still invalid, `act_node` runs one JSON-repair retry; persistent parse failures map to `__malformed_output__`, which the guardrail gate blocks without crashing.
+- **Runaway Loop (`step_limit`):** Every iteration increments `step_count`. Reaching `8` steps without `reply()` or `escalate()` routes through `step_limit_node` and automatically calls `escalate(reason="step_limit")`.
+
+---
+
+## Docker (One-Command Run)
+
+```bash
+docker build -t relay-agent . && docker run --rm -p 8501:8501 --env-file .env relay-agent
+```
+
+---
+
 ## Running Evaluation & Sample Output
 
 ```bash
@@ -101,7 +117,7 @@ python eval/run_eval.py --smoke
 python eval/run_eval.py --delay 1.5
 ```
 
-Observed output from `python eval/run_eval.py --smoke` (`groq` / `openai/gpt-oss-120b`):
+A committed 3-ticket sample trace is available at [eval/sample_trace.jsonl](eval/sample_trace.jsonl). Observed output from `python eval/run_eval.py --smoke` (`groq` / `openai/gpt-oss-120b`):
 
 ```text
 === [1/5] Simple FAQ ===
@@ -130,23 +146,29 @@ Final Action: ESCALATE | Steps: 2 | Tokens: 1913 | Cost: $0.000507
 
 ```text
 ├── .env.example
+├── .dockerignore
 ├── .github/workflows/ci.yml   # Python 3.11 offline pytest CI
 ├── .streamlit/config.toml
+├── Dockerfile                 # Single-command CPU container
 ├── LICENSE                    # MIT License
 ├── README.md
 ├── pytest.ini
 ├── requirements.txt           # Pinned package versions
-├── app.py                     # Streamlit triage console & trace viewer
+├── app.py                     # Streamlit console, HITL approval queue & trace viewer
 ├── assets/demo.gif            # Live Streamlit walkthrough capture
-├── docs/PLAN.md               # Original build plan
+├── docs/
+│   ├── PLAN.md                # Original build plan
+│   └── design-decisions.md    # Guardrail, LangGraph, and fallback design memo
 ├── data/
 │   ├── orders.json            # 30 mock customer orders (no real PII)
 │   ├── kb/                    # 10 markdown support articles
 │   └── tickets_eval.jsonl     # 50 labeled evaluation tickets
 ├── eval/
-│   ├── results.md             # Evaluation metrics & failure breakdown
+│   ├── results.md             # Evaluation metrics, T-035 analysis & failure breakdown
+│   ├── sample_trace.jsonl     # Reproducible 3-ticket sample JSONL trace
 │   └── run_eval.py            # Smoke suite & 50-ticket evaluation runner
 ├── relay/
+│   ├── approval.py            # Session HITL approval queue for over-cap escalations
 │   ├── config.py              # Environment & policy configuration
 │   ├── kb.py                  # Local persistent Chroma KB index
 │   ├── llm.py                 # Groq / Gemini client with retries & cost logging
@@ -156,6 +178,7 @@ Final Action: ESCALATE | Steps: 2 | Tokens: 1913 | Cost: $0.000507
 │   └── trace.py               # JSONL execution step logger
 └── tests/
     ├── conftest.py            # Offline deterministic hash embeddings for tests
+    ├── test_approval.py
     ├── test_tools.py
     ├── test_guardrails.py
     └── test_eval_utils.py
@@ -173,6 +196,6 @@ Final Action: ESCALATE | Steps: 2 | Tokens: 1913 | Cost: $0.000507
 
 ## What I'd Build Next
 
-1. **Database Ledger & Persistent Idempotency:** Store refund transactions in SQLite/Postgres with idempotency keys across concurrent webhook deliveries.
-2. **Human-in-the-Loop Approval Queue:** Allow specialists in the Streamlit UI to approve/reject `requires_approval` escalations and resume paused LangGraph checkpoints.
+1. **Database Ledger & Persistent Idempotency:** Back both `OrderStore` and the HITL `ApprovalQueue` with SQLite/Postgres using idempotency keys across concurrent webhook deliveries.
+2. **LangGraph Checkpointer Resume:** Resume paused graph threads directly after an operator clicks **Approve** in the Approval Queue instead of tracking overrides out-of-band.
 3. **Provider-Native Function Calling Comparison:** Benchmark native tool calling against JSON-mode tool selection across Groq and Gemini models.
