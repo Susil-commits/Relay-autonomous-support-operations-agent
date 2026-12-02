@@ -53,6 +53,8 @@ streamlit run app.py
 
 On macOS/Linux, activate the environment with `source .venv/bin/activate`.
 
+> **First-Run Embedding Model Note:** Offline tests (`python -m pytest`) use deterministic hash-based embeddings with zero network calls. On the first live `streamlit run app.py` or `eval/run_eval.py` run, Chroma downloads the local CPU ONNX embedding model (`all-MiniLM-L6-v2`, ~79 MB) once into `~/.cache/chroma/onnx_models/`.
+
 ---
 
 ## Problem & Architecture
