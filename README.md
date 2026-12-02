@@ -34,6 +34,8 @@ Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) using `groq` / `open
 | Average Cost / Ticket | $0.000633 |
 | Total Eval Cost | $0.031664 |
 
+> **Why 12.8s average latency?** Inter-ticket `--delay` sleeps sit outside `run_ticket` and are excluded from `total_latency_ms`; unthrottled 2–3 step runs on `openai/gpt-oss-120b` measured **1.5–3.9s** in the smoke suite (with reasoning-token generation on `plan` + `act`), while the **12,791 ms** batch average is dominated by exponential-backoff sleeps inside `LiveLLMClient.complete()` when sustained 50-ticket traffic hits Groq free-tier rate limits. See [eval/results.md](eval/results.md) for the `T-035` trace investigation and proposed fix.
+
 ---
 
 ## 3-Command Quickstart
