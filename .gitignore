@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & Secrets
+.env
+
+# Local runtime artifacts (regenerated on run)
+logs/
+.chroma/
+chroma_db/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

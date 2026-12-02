@@ -1,0 +1,272 @@
+[
+  {
+    "id": "ORD-1001",
+    "customer": "Maya Lin",
+    "email": "maya.lin@example.com",
+    "item": "USB-C Braided Charging Cable (2m)",
+    "amount": 18.50,
+    "status": "delivered",
+    "order_date": "2026-11-18"
+  },
+  {
+    "id": "ORD-1002",
+    "customer": "Daniel Brooks",
+    "email": "d.brooks@example.com",
+    "item": "Ceramic Pour-Over Dripper",
+    "amount": 34.00,
+    "status": "delivered",
+    "order_date": "2026-11-20"
+  },
+  {
+    "id": "ORD-1003",
+    "customer": "Priya Nair",
+    "email": "priya.nair@example.com",
+    "item": "Ergonomic Laptop Stand",
+    "amount": 64.00,
+    "status": "delivered",
+    "order_date": "2026-11-15"
+  },
+  {
+    "id": "ORD-1004",
+    "customer": "Lucas Meyer",
+    "email": "lucas.meyer@example.com",
+    "item": "Mechanical Keycap Set (PBT)",
+    "amount": 45.00,
+    "status": "delivered",
+    "order_date": "2026-11-22"
+  },
+  {
+    "id": "ORD-1005",
+    "customer": "Hannah Kim",
+    "email": "hannah.kim@example.com",
+    "item": "Noise-Isolating Earbuds",
+    "amount": 129.00,
+    "status": "delivered",
+    "order_date": "2026-11-12"
+  },
+  {
+    "id": "ORD-1006",
+    "customer": "Omar Farooq",
+    "email": "omar.farooq@example.com",
+    "item": "Insulated Stainless Tumbler (500ml)",
+    "amount": 26.99,
+    "status": "delivered",
+    "order_date": "2026-11-25"
+  },
+  {
+    "id": "ORD-1007",
+    "customer": "Claire Dubois",
+    "email": "claire.dubois@example.com",
+    "item": "Desk Mat Wool Felt (Large)",
+    "amount": 39.50,
+    "status": "delivered",
+    "order_date": "2026-11-19"
+  },
+  {
+    "id": "ORD-1008",
+    "customer": "Ethan Carter",
+    "email": "ethan.carter@example.com",
+    "item": "Wireless Vertical Mouse",
+    "amount": 50.00,
+    "status": "delivered",
+    "order_date": "2026-11-21"
+  },
+  {
+    "id": "ORD-1009",
+    "customer": "Sofia Rossi",
+    "email": "sofia.rossi@example.com",
+    "item": "Smart LED Monitor Light Bar",
+    "amount": 54.00,
+    "status": "delivered",
+    "order_date": "2026-11-16"
+  },
+  {
+    "id": "ORD-1010",
+    "customer": "Noah Patel",
+    "email": "noah.patel@example.com",
+    "item": "Anodized Aluminum Phone Dock",
+    "amount": 22.00,
+    "status": "shipped",
+    "order_date": "2026-11-29"
+  },
+  {
+    "id": "ORD-1011",
+    "customer": "Grace Okafor",
+    "email": "grace.okafor@example.com",
+    "item": "Portable SSD Enclosure (NVMe)",
+    "amount": 42.50,
+    "status": "delivered",
+    "order_date": "2026-11-17"
+  },
+  {
+    "id": "ORD-1012",
+    "customer": "Liam O'Connor",
+    "email": "liam.oconnor@example.com",
+    "item": "Compact 65% Mechanical Keyboard",
+    "amount": 149.00,
+    "status": "delivered",
+    "order_date": "2026-11-10"
+  },
+  {
+    "id": "ORD-1013",
+    "customer": "Aisha Rahman",
+    "email": "aisha.rahman@example.com",
+    "item": "Webcam Privacy Cover (3-Pack)",
+    "amount": 14.99,
+    "status": "delivered",
+    "order_date": "2026-11-24"
+  },
+  {
+    "id": "ORD-1014",
+    "customer": "Victor Alvarez",
+    "email": "victor.alvarez@example.com",
+    "item": "Dual-Monitor Gas Spring Arm",
+    "amount": 112.00,
+    "status": "shipped",
+    "order_date": "2026-11-28"
+  },
+  {
+    "id": "ORD-1015",
+    "customer": "Zoe Chen",
+    "email": "zoe.chen@example.com",
+    "item": "Magnetic Cable Organizer Kit",
+    "amount": 19.99,
+    "status": "refunded",
+    "order_date": "2026-11-05"
+  },
+  {
+    "id": "ORD-1016",
+    "customer": "Benjamin Wright",
+    "email": "ben.wright@example.com",
+    "item": "Thunderbolt 4 Hub (6-Port)",
+    "amount": 185.00,
+    "status": "delivered",
+    "order_date": "2026-11-14"
+  },
+  {
+    "id": "ORD-1017",
+    "customer": "Nadia Kowalski",
+    "email": "nadia.kowalski@example.com",
+    "item": "Precision Screwdriver Bit Set",
+    "amount": 29.00,
+    "status": "delivered",
+    "order_date": "2026-11-23"
+  },
+  {
+    "id": "ORD-1018",
+    "customer": "Samuel Park",
+    "email": "samuel.park@example.com",
+    "item": "Linen Hardcover Dot-Grid Notebook",
+    "amount": 16.50,
+    "status": "processing",
+    "order_date": "2026-12-01"
+  },
+  {
+    "id": "ORD-1019",
+    "customer": "Elena Novak",
+    "email": "elena.novak@example.com",
+    "item": "65W GaN Wall Charger",
+    "amount": 48.00,
+    "status": "delivered",
+    "order_date": "2026-11-19"
+  },
+  {
+    "id": "ORD-1020",
+    "customer": "Marcus Johnson",
+    "email": "marcus.johnson@example.com",
+    "item": "Studio Condenser Microphone",
+    "amount": 89.99,
+    "status": "delivered",
+    "order_date": "2026-11-11"
+  },
+  {
+    "id": "ORD-1021",
+    "customer": "Tessa Lindqvist",
+    "email": "tessa.lindqvist@example.com",
+    "item": "Screen Cleaning Mist & Microfiber Cloth",
+    "amount": 14.00,
+    "status": "cancelled",
+    "order_date": "2026-11-27"
+  },
+  {
+    "id": "ORD-1022",
+    "customer": "Rajesh Sharma",
+    "email": "rajesh.sharma@example.com",
+    "item": "Foldable Tablet Stand",
+    "amount": 31.50,
+    "status": "delivered",
+    "order_date": "2026-11-22"
+  },
+  {
+    "id": "ORD-1023",
+    "customer": "Chloe Bennett",
+    "email": "chloe.bennett@example.com",
+    "item": "Leather Wrist Rest (TKL)",
+    "amount": 36.00,
+    "status": "shipped",
+    "order_date": "2026-11-28"
+  },
+  {
+    "id": "ORD-1024",
+    "customer": "David Morales",
+    "email": "david.morales@example.com",
+    "item": "27-Inch Privacy Screen Filter",
+    "amount": 79.50,
+    "status": "delivered",
+    "order_date": "2026-11-13"
+  },
+  {
+    "id": "ORD-1025",
+    "customer": "Yuki Takahashi",
+    "email": "yuki.takahashi@example.com",
+    "item": "Tempered Glass Trackpad Protector",
+    "amount": 21.00,
+    "status": "delivered",
+    "order_date": "2026-11-26"
+  },
+  {
+    "id": "ORD-1026",
+    "customer": "Owen Gallagher",
+    "email": "owen.gallagher@example.com",
+    "item": "Silicone Coiled Keyboard Cable",
+    "amount": 27.50,
+    "status": "refunded",
+    "order_date": "2026-11-08"
+  },
+  {
+    "id": "ORD-1027",
+    "customer": "Fatima Al-Mansoor",
+    "email": "fatima.almansoor@example.com",
+    "item": "Active Noise-Canceling Headphones",
+    "amount": 249.99,
+    "status": "delivered",
+    "order_date": "2026-11-09"
+  },
+  {
+    "id": "ORD-1028",
+    "customer": "Jonas Weber",
+    "email": "jonas.weber@example.com",
+    "item": "Under-Desk Cable Management Tray",
+    "amount": 38.00,
+    "status": "delivered",
+    "order_date": "2026-11-20"
+  },
+  {
+    "id": "ORD-1029",
+    "customer": "Isabella Cruz",
+    "email": "isabella.cruz@example.com",
+    "item": "USB-C to HDMI 2.1 Adapter",
+    "amount": 24.50,
+    "status": "processing",
+    "order_date": "2026-12-01"
+  },
+  {
+    "id": "ORD-1030",
+    "customer": "Henry Foster",
+    "email": "henry.foster@example.com",
+    "item": "Desk Cup Holder Clamp",
+    "amount": 19.00,
+    "status": "shipped",
+    "order_date": "2026-11-30"
+  }
+]
