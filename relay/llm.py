@@ -11,12 +11,15 @@ from typing import Any, Protocol
 
 from google import genai
 from google.genai import types as genai_types
-from groq import Groq
+from groq import BadRequestError, Groq
 
 from relay.config import RelayConfig
 
 # Reference list rates (USD per 1M tokens) used solely for local cost estimation.
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "openai/gpt-oss-20b": (0.075, 0.30),
+    "qwen/qwen3.8-27b": (0.15, 0.45),
     "llama-3.3-70b-versatile": (0.59, 0.79),
     "llama-3.1-8b-instant": (0.05, 0.08),
     "mixtral-8x7b-32768": (0.24, 0.24),
@@ -106,6 +109,13 @@ def parse_json_object(raw_text: str) -> dict[str, Any]:
             return parsed
 
     raise ValueError(f"Could not parse JSON object from output: {cleaned[:200]}")
+
+
+def _try_parse_json(raw_text: str) -> dict[str, Any] | None:
+    try:
+        return parse_json_object(raw_text)
+    except ValueError:
+        return None
 
 
 def _is_retryable_error(exc: Exception) -> bool:
@@ -230,7 +240,14 @@ class LiveLLMClient:
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
 
-        completion = self._groq.chat.completions.create(**kwargs)
+        try:
+            completion = self._groq.chat.completions.create(**kwargs)
+        except BadRequestError as exc:
+            if json_mode and "json_validate_failed" in str(exc):
+                kwargs.pop("response_format", None)
+                completion = self._groq.chat.completions.create(**kwargs)
+            else:
+                raise
         content = (completion.choices[0].message.content or "").strip()
         usage = getattr(completion, "usage", None)
         prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
@@ -240,7 +257,7 @@ class LiveLLMClient:
             or (prompt_tokens + completion_tokens)
         )
 
-        parsed = parse_json_object(content) if json_mode else None
+        parsed = _try_parse_json(content) if json_mode else None
         return LLMResponse(
             content=content,
             parsed_json=parsed,
@@ -283,7 +300,7 @@ class LiveLLMClient:
             or (prompt_tokens + completion_tokens)
         )
 
-        parsed = parse_json_object(content) if json_mode else None
+        parsed = _try_parse_json(content) if json_mode else None
         return LLMResponse(
             content=content,
             parsed_json=parsed,

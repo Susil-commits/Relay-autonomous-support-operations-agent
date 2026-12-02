@@ -147,7 +147,7 @@ def build_relay_graph(
             system_prompt=plan_system,
             user_prompt=user_prompt,
             json_mode=False,
-            max_tokens=120,
+            max_tokens=600,
             temperature=0.0,
         )
         plan_text = " ".join(resp.content.splitlines()).strip() or "Inspect context and choose the safest next tool."
@@ -175,7 +175,7 @@ def build_relay_graph(
             system_prompt=act_system,
             user_prompt=user_prompt,
             json_mode=True,
-            max_tokens=360,
+            max_tokens=1024,
             temperature=0.0,
         )
 

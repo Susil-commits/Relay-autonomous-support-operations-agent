@@ -46,7 +46,7 @@ class RelayConfig:
     provider: ProviderName = "auto"
     groq_api_key: str | None = None
     gemini_api_key: str | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     gemini_model: str = "gemini-3.5-flash-lite"
     refund_cap: float = DEFAULT_REFUND_CAP
     max_steps: int = DEFAULT_MAX_STEPS
@@ -117,7 +117,7 @@ def load_config(env_path: Path | None = None) -> RelayConfig:
         provider=raw_provider,  # type: ignore[arg-type]
         groq_api_key=os.getenv("GROQ_API_KEY"),
         gemini_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
-        groq_model=(os.getenv("GROQ_MODEL") or "llama-3.3-70b-versatile").strip(),
+        groq_model=(os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b").strip(),
         gemini_model=(os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip(),
         refund_cap=_parse_float(os.getenv("RELAY_REFUND_CAP"), DEFAULT_REFUND_CAP),
         max_steps=_parse_int(os.getenv("RELAY_MAX_STEPS"), DEFAULT_MAX_STEPS),
