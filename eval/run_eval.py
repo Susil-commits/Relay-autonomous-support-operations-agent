@@ -307,7 +307,8 @@ def run_full_eval(
 
         print(
             f"[{idx:02d}/{total:02d}] {item.id} ({item.category}): "
-            f"expected={item.expected_action} actual={res.action} steps={res.step_count}"
+            f"expected={item.expected_action} actual={res.action} steps={res.step_count}",
+            flush=True,
         )
 
         if delay_s > 0 and idx < total:
