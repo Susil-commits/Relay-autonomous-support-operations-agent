@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+from relay.approval import ApprovalQueue
 from relay.config import ALLOWED_TOOLS, ROOT_DIR, RelayConfig, load_config
 from relay.graph import AgentRunResult, run_ticket
 from relay.kb import KnowledgeBase, load_kb_articles
@@ -494,7 +495,15 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    tab_console, tab_data = st.tabs(["Triage Console", "Orders & Knowledge Base"])
+    if "approval_queue" not in st.session_state:
+        st.session_state["approval_queue"] = ApprovalQueue()
+    queue: ApprovalQueue = st.session_state["approval_queue"]
+    pending_count = queue.pending_count()
+    queue_tab_label = f"Approval Queue ({pending_count})" if pending_count else "Approval Queue"
+
+    tab_console, tab_approvals, tab_data = st.tabs(
+        ["Triage Console", queue_tab_label, "Orders & Knowledge Base"]
+    )
 
     with tab_console:
         if "ticket_input" not in st.session_state:
@@ -558,14 +567,77 @@ def main() -> None:
                             order_store=store,
                         )
                     st.session_state["last_result"] = result
+                    queued_req = queue.enqueue_from_run(result, cfg.refund_cap)
+                    st.session_state["last_queued_id"] = queued_req.approval_id if queued_req else None
                 except Exception as exc:  # noqa: BLE001
                     st.error(f"Agent execution failed: {exc}")
 
         last_result: AgentRunResult | None = st.session_state.get("last_result")
         if last_result is not None:
             _render_decision_card(last_result)
+            if st.session_state.get("last_queued_id"):
+                st.info(
+                    f"Over-cap refund queued for human review in **Approval Queue** "
+                    f"(`{st.session_state['last_queued_id']}`)."
+                )
             st.subheader("Execution Trace")
             _render_trace_table(last_result.steps)
+
+    with tab_approvals:
+        st.subheader("Human-in-the-Loop Approval Queue")
+        st.caption(
+            f"Escalated refund requests exceeding the automated ${cfg.refund_cap:.2f} cap appear here "
+            "for explicit operator sign-off."
+        )
+        items = queue.items()
+        if not items:
+            st.info(
+                "No pending or resolved approval requests yet. Run an over-cap refund ticket "
+                "(e.g., `ORD-1005` for `$129.00`) in the Triage Console to populate this queue."
+            )
+        else:
+            for item in items:
+                status_tag = item.status.upper()
+                with st.container(border=True):
+                    col_info, col_actions = st.columns([2.2, 1])
+                    with col_info:
+                        st.markdown(
+                            f"**`{item.approval_id}`** &middot; Order **`{item.order_id}`** "
+                            f"(`{item.customer}` &middot; `${item.amount:.2f}`) &mdash; **{status_tag}**"
+                        )
+                        st.caption(f"Item: {item.item} | Run: {item.run_id}")
+                        st.write(item.reason)
+                        if item.refund_id:
+                            st.success(f"Human override issued: `{item.refund_id}` ({item.resolution_note})")
+                        elif item.status == "rejected":
+                            st.warning(f"Rejected: {item.resolution_note}")
+                    with col_actions:
+                        if item.status == "pending":
+                            note = st.text_input(
+                                "Operator note",
+                                key=f"note_{item.approval_id}",
+                                placeholder="Optional review note",
+                            )
+                            c1, c2 = st.columns(2)
+                            with c1:
+                                if st.button(
+                                    "Approve",
+                                    key=f"approve_{item.approval_id}",
+                                    type="primary",
+                                    width="stretch",
+                                ):
+                                    queue.approve(item.approval_id, note=note)
+                                    st.rerun()
+                            with c2:
+                                if st.button(
+                                    "Reject",
+                                    key=f"reject_{item.approval_id}",
+                                    width="stretch",
+                                ):
+                                    queue.reject(item.approval_id, note=note)
+                                    st.rerun()
+                        else:
+                            st.caption(f"Resolved at {item.resolved_at}")
 
     with tab_data:
         col_orders, col_kb = st.columns([1.2, 1])
