@@ -81,11 +81,12 @@ class KnowledgeBase:
         self,
         kb_dir: Path | None = None,
         persist_dir: Path | None = None,
+        embedding_function: Any | None = None,
     ) -> None:
         self.kb_dir = kb_dir or (ROOT_DIR / "data" / "kb")
         self.persist_dir = persist_dir
         self._articles = load_kb_articles(self.kb_dir)
-        self._embedding_fn = DefaultEmbeddingFunction()
+        self._embedding_fn = embedding_function or DefaultEmbeddingFunction()
 
         settings = Settings(anonymized_telemetry=False, allow_reset=True)
         if self.persist_dir is not None:

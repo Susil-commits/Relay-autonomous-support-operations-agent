@@ -70,13 +70,6 @@ class ScriptedLLMClient:
         )
 
 
-@pytest.fixture(scope="module")
-def shared_kb() -> KnowledgeBase:
-    kb = KnowledgeBase(kb_dir=ROOT_DIR / "data" / "kb", persist_dir=None)
-    kb.ensure_indexed(force_rebuild=True)
-    return kb
-
-
 def test_rejects_unknown_tools(shared_kb: KnowledgeBase) -> None:
     executor = ToolExecutor(kb=shared_kb)
     for bad_tool in ("admin_override", "delete_order", "run_shell", ""):

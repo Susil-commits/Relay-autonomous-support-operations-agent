@@ -2,20 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
-
 from relay.config import ROOT_DIR
 from relay.kb import KnowledgeBase, load_kb_articles
 from relay.tools import OrderStore, ToolExecutor
-
-
-@pytest.fixture(scope="module")
-def shared_kb() -> KnowledgeBase:
-    kb = KnowledgeBase(kb_dir=ROOT_DIR / "data" / "kb", persist_dir=None)
-    kb.ensure_indexed(force_rebuild=True)
-    return kb
 
 
 def test_orders_fixture_has_30_orders() -> None:
