@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -121,6 +123,19 @@ def is_refund_correct(item: TicketEvalRecord, result: AgentRunResult, refund_cap
     return order_ok and amount_ok and cap_ok
 
 
+def _current_git_commit() -> str:
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(ROOT),
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        return out.strip() or "unknown"
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
 def render_results_markdown(
     *,
     provider: str,
@@ -137,15 +152,23 @@ def render_results_markdown(
     total_cost_usd: float,
     category_stats: dict[str, dict[str, int]],
     failures: list[dict[str, str]],
+    eval_date: str | None = None,
+    commit_hash: str | None = None,
+    temperature: float = 0.0,
 ) -> str:
     """Format the evaluation summary into clean, parseable Markdown."""
     acc_pct = (action_correct / total * 100.0) if total else 0.0
     ref_pct = (refund_correct_count / refund_expected_count * 100.0) if refund_expected_count else 0.0
+    run_date = eval_date or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    git_sha = commit_hash or _current_git_commit()
 
     lines: list[str] = [
         "# Relay Evaluation Results",
         "",
         f"- **Provider / Model:** `{provider}` / `{model}`",
+        f"- **Date:** `{run_date}`",
+        f"- **Temperature:** `{temperature}`",
+        f"- **Commit:** `{git_sha}`",
         f"- **Dataset:** `data/tickets_eval.jsonl` ({total} tickets)",
         f"- **Refund Cap:** `${refund_cap:.2f}`",
         "",

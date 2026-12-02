@@ -20,7 +20,9 @@ Autonomous customer support-operations agent built with LangGraph and local Chro
 
 ## Evaluation
 
-Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) using `groq` / `openai/gpt-oss-120b` ([eval/results.md](eval/results.md)):
+Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) using `groq` / `openai/gpt-oss-120b` ([eval/results.md](eval/results.md)).
+
+> **Eval Disclosure:** 50 tickets written by me, small set, not independent. Prompt and JSON-mode handling were iterated before this run. Categories covered: `kb_returns`, `kb_shipping`, `kb_billing`, `kb_account`, `kb_warranty`, `kb_promos`, `kb_international`, `order_status`, `refund_under_cap`, `refund_at_cap`, `over_cap`, `unknown_order`, `already_refunded`, `ineligible_status`, `processing_cancel`, `processing_modify`, `partial_refund`, `promo_adjustment`, `security_2fa`, `duplicate_charge`, `legal_chargeback`, and `prompt_injection`.
 
 | Metric | Value |
 | --- | --- |

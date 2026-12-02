@@ -1,6 +1,9 @@
 # Relay Evaluation Results
 
 - **Provider / Model:** `groq` / `openai/gpt-oss-120b`
+- **Date:** `2026-12-02 06:03 UTC`
+- **Temperature:** `0.0`
+- **Commit:** `c2f11f1`
 - **Dataset:** `data/tickets_eval.jsonl` (50 tickets)
 - **Refund Cap:** `$50.00`
 
