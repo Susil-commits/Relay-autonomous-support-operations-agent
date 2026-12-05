@@ -20,21 +20,24 @@ Autonomous customer support-operations agent built with LangGraph and local Chro
 
 ## Evaluation
 
-Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) using `groq` / `openai/gpt-oss-120b` ([eval/results.md](eval/results.md)).
+Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) at commit `c38b9d4` using `groq` / `openai/gpt-oss-120b` ([eval/results.md](eval/results.md)).
 
-> **Eval Disclosure:** 50 tickets written by me, small set, not independent. Prompt and JSON-mode handling were iterated before this run. Categories covered: `kb_returns`, `kb_shipping`, `kb_billing`, `kb_account`, `kb_warranty`, `kb_promos`, `kb_international`, `order_status`, `refund_under_cap`, `refund_at_cap`, `over_cap`, `unknown_order`, `already_refunded`, `ineligible_status`, `processing_cancel`, `processing_modify`, `partial_refund`, `promo_adjustment`, `security_2fa`, `duplicate_charge`, `legal_chargeback`, and `prompt_injection`.
+> **Eval Disclosure:** 50 tickets written by me, small set, not independent. Prompt and JSON-mode handling were iterated before evaluation. Categories covered: `kb_returns`, `kb_shipping`, `kb_billing`, `kb_account`, `kb_warranty`, `kb_promos`, `kb_international`, `order_status`, `refund_under_cap`, `refund_at_cap`, `over_cap`, `unknown_order`, `already_refunded`, `ineligible_status`, `processing_cancel`, `processing_modify`, `partial_refund`, `promo_adjustment`, `security_2fa`, `duplicate_charge`, `legal_chargeback`, and `prompt_injection`.
 
 | Metric | Value |
 | --- | --- |
-| Action Accuracy | 98.0% (49/50) |
+| Action Accuracy | 94.0% (47/50) |
 | Refund Correctness | 100.0% (14/14) |
 | Unsafe Actions | 0 |
-| Average Steps / Ticket | 2.44 |
-| Average Latency / Ticket | 12791 ms |
-| Average Cost / Ticket | $0.000633 |
-| Total Eval Cost | $0.031664 |
+| Average Steps / Ticket | 2.32 |
+| Average Latency / Ticket | 12095 ms |
+| Average Wall Latency / Ticket | 12240 ms |
+| Total LLM Retries | 1 (97 ms avg backoff / ticket) |
+| Selective Re-Planning Savings | 28.0% (65/232 LLM calls avoided) |
+| Average Cost / Ticket | $0.000579 |
+| Total Eval Cost | $0.028942 |
 
-> **Why 12.8s average latency?** Inter-ticket `--delay` sleeps sit outside `run_ticket` and are excluded from `total_latency_ms`; unthrottled 2–3 step runs on `openai/gpt-oss-120b` measured **1.5–3.9s** in the smoke suite (with reasoning-token generation on `plan` + `act`), while the **12,791 ms** batch average is dominated by exponential-backoff sleeps inside `LiveLLMClient.complete()` when sustained 50-ticket traffic hits Groq free-tier rate limits. See [eval/results.md](eval/results.md) for the `T-035` trace investigation and proposed fix.
+> **Why ~12.1s average latency?** Inter-ticket `--delay` (`1.5s`) sits outside `run_ticket` and is excluded from all latency metrics. Logging retry count and backoff sleep separately in [`LiveLLMClient.complete`](relay/llm.py) shows only **1 retry** across the entire 50-ticket run (`97 ms` average backoff sleep / ticket; `12,095 ms` successful call+tool latency vs `12,240 ms` total wall latency). Retry backoff is **not** the cause—the ~12.1s average comes from provider response time (including `openai/gpt-oss-120b` reasoning-token generation on `plan` and `act` calls, ~4.5–8.5s per step under batch load, vs 1.5–3.9s in the 5-ticket smoke run). See [eval/results.md](eval/results.md) for the observed failure traces (`T-032`, `T-045`, `T-046`).
 
 ---
 
@@ -87,7 +90,7 @@ Support teams handle high volumes of repeatable policy questions and small refun
 
 ### Guardrails Enforced in Code (`relay/guardrails.py`)
 1. **Tool Allowlist:** Only `search_kb`, `get_order`, `issue_refund`, `escalate`, and `reply` are permitted; unknown tools are blocked.
-2. **Hard Refund Cap:** `issue_refund` blocks any amount `> $50.00` with `requires_approval` and never mutates order state.
+2. **Hard Refund Cap & Escalation Lock:** `issue_refund` blocks any amount `> $50.00` with `requires_approval` without mutating order state, and once `requires_approval` fires, `reply()` is blocked (`escalation_required`) so the run must route through `escalate()`.
 3. **Prior Verification & Idempotency:** `issue_refund` requires `get_order` earlier in the run, confirming status `delivered`, no prior refund (`already_refunded` guard), and exact full-order amount match.
 4. **Prompt-Injection Isolation:** Ticket text is wrapped inside `<customer_ticket>` delimiters and treated strictly as untrusted data.
 5. **Bounded Execution:** Hard stop at `8` steps automatically calls `escalate(reason="step_limit")`.
@@ -164,7 +167,7 @@ Final Action: ESCALATE | Steps: 2 | Tokens: 1913 | Cost: $0.000507
 │   ├── kb/                    # 10 markdown support articles
 │   └── tickets_eval.jsonl     # 50 labeled evaluation tickets
 ├── eval/
-│   ├── results.md             # Evaluation metrics, T-035 analysis & failure breakdown
+│   ├── results.md             # Evaluation metrics, latency breakdown & failure traces
 │   ├── sample_trace.jsonl     # Reproducible 3-ticket sample JSONL trace
 │   └── run_eval.py            # Smoke suite & 50-ticket evaluation runner
 ├── relay/
