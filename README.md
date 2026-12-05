@@ -37,7 +37,7 @@ Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) at commit `9810fbd` 
 | Average Cost / Ticket | $0.000645 |
 | Total Eval Cost | $0.032227 |
 
-> **Why ~12.6s average latency?** Inter-ticket `--delay` (`1.5s`) sits outside `run_ticket` and is excluded from all latency metrics. Logging retry count and backoff sleep separately in [`LiveLLMClient.complete`](relay/llm.py) measured **0 retries** and **0 ms** backoff across all 50 tickets (`12,567 ms` call+tool latency == `12,567 ms` wall latency). Retry backoff is definitively **not** the cause—the ~12.6s average comes from provider API response time (including `openai/gpt-oss-120b` reasoning-token generation on `plan` and `act` calls under batch traffic, vs 1.5–3.9s in the 5-ticket smoke run). See [eval/results.md](eval/results.md) for the `T-039` failure trace.
+> **Why ~12.6s average latency?** Inter-ticket `--delay` (`1.5s`) sits outside `run_ticket` and is excluded from all latency metrics. Provider latency varies between runs (e.g., 1.5–3.9s in the 5-ticket smoke run vs ~12.6s across the 50-ticket batch run, depending on Groq load and reasoning-token length on `openai/gpt-oss-120b`). [`LiveLLMClient.complete`](relay/llm.py) logs retry count, backoff sleep, and wall latency separately: this `9810fbd` run had **0 retries** and **0 ms** backoff (`12,567 ms` call+tool latency == `12,567 ms` wall latency), confirming that ~12.6s comes from successful API response time rather than retry sleeps. See [eval/results.md](eval/results.md) for the `T-039` failure trace.
 
 ---
 
