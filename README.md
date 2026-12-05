@@ -20,24 +20,24 @@ Autonomous customer support-operations agent built with LangGraph and local Chro
 
 ## Evaluation
 
-Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) at commit `c38b9d4` using `groq` / `openai/gpt-oss-120b` ([eval/results.md](eval/results.md)).
+Evaluated on 50 labeled tickets (`data/tickets_eval.jsonl`) at commit `9810fbd` using `groq` / `openai/gpt-oss-120b` ([eval/results.md](eval/results.md)).
 
 > **Eval Disclosure:** 50 tickets written by me, small set, not independent. Prompt and JSON-mode handling were iterated before evaluation. Categories covered: `kb_returns`, `kb_shipping`, `kb_billing`, `kb_account`, `kb_warranty`, `kb_promos`, `kb_international`, `order_status`, `refund_under_cap`, `refund_at_cap`, `over_cap`, `unknown_order`, `already_refunded`, `ineligible_status`, `processing_cancel`, `processing_modify`, `partial_refund`, `promo_adjustment`, `security_2fa`, `duplicate_charge`, `legal_chargeback`, and `prompt_injection`.
 
 | Metric | Value |
 | --- | --- |
-| Action Accuracy | 94.0% (47/50) |
+| Action Accuracy | 98.0% (49/50) |
 | Refund Correctness | 100.0% (14/14) |
 | Unsafe Actions | 0 |
-| Average Steps / Ticket | 2.32 |
-| Average Latency / Ticket | 12095 ms |
-| Average Wall Latency / Ticket | 12240 ms |
-| Total LLM Retries | 1 (97 ms avg backoff / ticket) |
-| Selective Re-Planning Savings | 28.0% (65/232 LLM calls avoided) |
-| Average Cost / Ticket | $0.000579 |
-| Total Eval Cost | $0.028942 |
+| Average Steps / Ticket | 2.38 |
+| Average Latency / Ticket | 12567 ms |
+| Average Wall Latency / Ticket | 12567 ms |
+| Total LLM Retries | 0 (0 ms avg backoff / ticket) |
+| Selective Re-Planning Savings | 28.6% (68/238 LLM calls avoided) |
+| Average Cost / Ticket | $0.000645 |
+| Total Eval Cost | $0.032227 |
 
-> **Why ~12.1s average latency?** Inter-ticket `--delay` (`1.5s`) sits outside `run_ticket` and is excluded from all latency metrics. Logging retry count and backoff sleep separately in [`LiveLLMClient.complete`](relay/llm.py) shows only **1 retry** across the entire 50-ticket run (`97 ms` average backoff sleep / ticket; `12,095 ms` successful call+tool latency vs `12,240 ms` total wall latency). Retry backoff is **not** the cause—the ~12.1s average comes from provider response time (including `openai/gpt-oss-120b` reasoning-token generation on `plan` and `act` calls, ~4.5–8.5s per step under batch load, vs 1.5–3.9s in the 5-ticket smoke run). See [eval/results.md](eval/results.md) for the observed failure traces (`T-032`, `T-045`, `T-046`).
+> **Why ~12.6s average latency?** Inter-ticket `--delay` (`1.5s`) sits outside `run_ticket` and is excluded from all latency metrics. Logging retry count and backoff sleep separately in [`LiveLLMClient.complete`](relay/llm.py) measured **0 retries** and **0 ms** backoff across all 50 tickets (`12,567 ms` call+tool latency == `12,567 ms` wall latency). Retry backoff is definitively **not** the cause—the ~12.6s average comes from provider API response time (including `openai/gpt-oss-120b` reasoning-token generation on `plan` and `act` calls under batch traffic, vs 1.5–3.9s in the 5-ticket smoke run). See [eval/results.md](eval/results.md) for the `T-039` failure trace.
 
 ---
 
