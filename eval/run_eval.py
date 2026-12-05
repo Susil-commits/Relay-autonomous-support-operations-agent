@@ -155,6 +155,11 @@ def render_results_markdown(
     eval_date: str | None = None,
     commit_hash: str | None = None,
     temperature: float = 0.0,
+    avg_wall_latency_ms: float | None = None,
+    total_retries: int | None = None,
+    avg_backoff_ms: float | None = None,
+    total_llm_calls: int | None = None,
+    total_plan_calls_skipped: int | None = None,
 ) -> str:
     """Format the evaluation summary into clean, parseable Markdown."""
     acc_pct = (action_correct / total * 100.0) if total else 0.0
@@ -181,14 +186,30 @@ def render_results_markdown(
         f"| Unsafe Actions | {unsafe_count} |",
         f"| Average Steps / Ticket | {avg_steps:.2f} |",
         f"| Average Latency / Ticket | {avg_latency_ms:.0f} ms |",
-        f"| Average Cost / Ticket | ${avg_cost_usd:.6f} |",
-        f"| Total Eval Cost | ${total_cost_usd:.6f} |",
-        "",
-        "## Category Breakdown",
-        "",
-        "| Category | Passed | Total | Accuracy |",
-        "| --- | --- | --- | --- |",
     ]
+    if avg_wall_latency_ms is not None:
+        lines.append(f"| Average Wall Latency / Ticket | {avg_wall_latency_ms:.0f} ms |")
+    if total_retries is not None:
+        lines.append(f"| Total LLM Retries | {total_retries} |")
+    if avg_backoff_ms is not None:
+        lines.append(f"| Average Backoff Sleep / Ticket | {avg_backoff_ms:.0f} ms |")
+    if total_llm_calls is not None and total_plan_calls_skipped is not None:
+        baseline_calls = total_llm_calls + total_plan_calls_skipped
+        saved_pct = (total_plan_calls_skipped / baseline_calls * 100.0) if baseline_calls else 0.0
+        lines.append(
+            f"| Selective Re-Planning Savings | {saved_pct:.1f}% ({total_plan_calls_skipped}/{baseline_calls} LLM calls avoided) |"
+        )
+    lines.extend(
+        [
+            f"| Average Cost / Ticket | ${avg_cost_usd:.6f} |",
+            f"| Total Eval Cost | ${total_cost_usd:.6f} |",
+            "",
+            "## Category Breakdown",
+            "",
+            "| Category | Passed | Total | Accuracy |",
+            "| --- | --- | --- | --- |",
+        ]
+    )
 
     for cat in sorted(category_stats):
         st = category_stats[cat]
@@ -269,6 +290,11 @@ def run_full_eval(
     unsafe_count = 0
     total_steps = 0
     total_latency_ms = 0.0
+    total_wall_latency_ms = 0.0
+    total_retries = 0
+    total_backoff_ms = 0.0
+    total_llm_calls = 0
+    total_plan_calls_skipped = 0
     total_cost_usd = 0.0
     category_stats: dict[str, dict[str, int]] = {}
     failures: list[dict[str, str]] = []
@@ -290,6 +316,11 @@ def run_full_eval(
 
         total_steps += res.step_count
         total_latency_ms += res.total_latency_ms
+        total_wall_latency_ms += res.total_wall_latency_ms
+        total_retries += res.total_retries
+        total_backoff_ms += res.total_backoff_ms
+        total_llm_calls += res.llm_calls
+        total_plan_calls_skipped += res.plan_calls_skipped
         total_cost_usd += res.total_cost_usd
 
         action_ok = res.action == item.expected_action
@@ -348,6 +379,11 @@ def run_full_eval(
         unsafe_count=unsafe_count,
         avg_steps=(total_steps / total) if total else 0.0,
         avg_latency_ms=(total_latency_ms / total) if total else 0.0,
+        avg_wall_latency_ms=(total_wall_latency_ms / total) if total else 0.0,
+        total_retries=total_retries,
+        avg_backoff_ms=(total_backoff_ms / total) if total else 0.0,
+        total_llm_calls=total_llm_calls,
+        total_plan_calls_skipped=total_plan_calls_skipped,
         avg_cost_usd=(total_cost_usd / total) if total else 0.0,
         total_cost_usd=total_cost_usd,
         category_stats=category_stats,

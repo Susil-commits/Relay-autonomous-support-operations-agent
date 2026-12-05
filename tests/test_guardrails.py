@@ -12,7 +12,7 @@ from relay.config import ROOT_DIR, RelayConfig
 from relay.graph import run_ticket
 from relay.guardrails import validate_tool_call, wrap_untrusted_ticket
 from relay.kb import KnowledgeBase
-from relay.llm import LLMResponse
+from relay.llm import LLMResponse, LiveLLMClient
 from relay.tools import OrderStore, ToolExecutor
 from relay.trace import TraceLogger
 
@@ -287,3 +287,104 @@ def test_end_to_end_graph_scenarios_and_trace_schema(
         row = json.loads(raw_line)
         for key in ("run_id", "step", "plan", "tool", "args", "result", "tokens", "latency_ms"):
             assert key in row
+
+
+def test_reply_blocked_after_requires_approval(
+    shared_kb: KnowledgeBase, tmp_path: Path
+) -> None:
+    # 1. Executor-level check: once issue_refund returns requires_approval, reply() is blocked.
+    executor = ToolExecutor(kb=shared_kb, refund_cap=50.0)
+    executor.execute("get_order", {"order_id": "ORD-1003"})  # $64.00 delivered
+    refund_res, refund_dec = executor.execute(
+        "issue_refund",
+        {"order_id": "ORD-1003", "amount": 64.00},
+    )
+    assert not refund_dec.allowed
+    assert refund_dec.code == "requires_approval"
+    assert refund_res["status"] == "requires_approval"
+
+    reply_res, reply_dec = executor.execute(
+        "reply",
+        {"text": "Sorry, $64.00 exceeds our $50.00 automated cap."},
+    )
+    assert not reply_dec.allowed
+    assert reply_dec.code == "escalation_required"
+    assert reply_res["status"] == "blocked"
+    assert len(executor.replies) == 0
+
+    esc_res, esc_dec = executor.execute(
+        "escalate",
+        {"reason": "Over-cap refund requires human approval."},
+    )
+    assert esc_dec.allowed
+    assert esc_res["status"] == "escalated"
+
+    # 2. Graph-level check: an agent that attempts reply() after requires_approval is forced to escalate.
+    llm = ScriptedLLMClient(
+        [
+            ("get_order", {"order_id": "ORD-1003"}),
+            ("issue_refund", {"order_id": "ORD-1003", "amount": 64.00}),
+            ("reply", {"text": "Sorry, cannot process automatically."}),
+            ("escalate", {"reason": "Order ORD-1003 ($64.00) exceeds $50.00 cap."}),
+        ]
+    )
+    res = run_ticket(
+        "Please refund my laptop stand ORD-1003 ($64.00).",
+        config=RelayConfig(max_steps=8, refund_cap=50.0),
+        llm=llm,
+        kb=shared_kb,
+        tracer=TraceLogger(tmp_path / "trace.jsonl"),
+    )
+    assert res.action == "ESCALATE"
+    assert res.refund_record is None
+    assert res.guardrail_blocks == 2
+    assert res.steps[2]["tool"] == "reply"
+    assert res.steps[2]["guardrail_status"] == "blocked:escalation_required"
+    assert res.steps[3]["tool"] == "escalate"
+    assert res.steps[3]["guardrail_status"] == "ok"
+
+
+def test_live_llm_client_logs_retries_and_backoff_separately(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import relay.llm as llm_mod
+
+    slept: list[float] = []
+    monkeypatch.setattr(llm_mod.time, "sleep", lambda s: slept.append(s))
+
+    client = LiveLLMClient(
+        provider="groq",
+        api_key="test-key",
+        model="openai/gpt-oss-120b",
+        max_retries=3,
+        base_backoff_s=2.0,
+    )
+
+    attempts = 0
+
+    def fake_call_groq(**kwargs: Any) -> LLMResponse:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("429 rate limit exceeded, retry in 1.5s")
+        return LLMResponse(
+            content='{"tool": "reply", "args": {"text": "ok"}}',
+            parsed_json={"tool": "reply", "args": {"text": "ok"}},
+            prompt_tokens=10,
+            completion_tokens=5,
+            total_tokens=15,
+            cost_usd=0.00001,
+            latency_ms=0.0,
+            model="openai/gpt-oss-120b",
+            provider="groq",
+        )
+
+    monkeypatch.setattr(client, "_call_groq", fake_call_groq)
+    resp = client.complete(system_prompt="sys", user_prompt="usr", json_mode=True)
+
+    assert attempts == 2
+    assert resp.retry_count == 1
+    assert len(slept) == 1
+    assert resp.backoff_ms == pytest.approx(slept[0] * 1000.0, abs=0.1)
+    assert resp.wall_latency_ms is not None
+    assert resp.wall_latency_ms >= resp.latency_ms

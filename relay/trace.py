@@ -25,6 +25,9 @@ class TraceStep:
     tokens: dict[str, int]
     latency_ms: float
     cost_usd: float = 0.0
+    retry_count: int = 0
+    backoff_ms: float = 0.0
+    wall_latency_ms: float | None = None
     timestamp: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     )

@@ -47,6 +47,7 @@ def validate_tool_call(
     refund_cap: float = DEFAULT_REFUND_CAP,
     observed_orders: dict[str, dict[str, Any] | str] | None = None,
     refunded_orders: set[str] | None = None,
+    requires_approval_seen: bool = False,
 ) -> GuardrailDecision:
     """Validate a tool call against allowlist, schemas, and refund invariants."""
     if not isinstance(tool_name, str) or tool_name not in ALLOWED_TOOLS:
@@ -96,6 +97,15 @@ def validate_tool_call(
                 allowed=False,
                 code="invalid_args",
                 reason="reply requires a non-empty string 'text'.",
+            )
+        if requires_approval_seen:
+            return GuardrailDecision(
+                allowed=False,
+                code="escalation_required",
+                reason=(
+                    "reply() is blocked after issue_refund returned requires_approval; "
+                    "call escalate(reason) to hand off for human review."
+                ),
             )
         return GuardrailDecision(True, "ok", "Valid reply call.")
 

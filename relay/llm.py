@@ -48,6 +48,9 @@ class LLMResponse:
     latency_ms: float
     model: str
     provider: str
+    retry_count: int = 0
+    backoff_ms: float = 0.0
+    wall_latency_ms: float | None = None
 
 
 class BaseLLMClient(Protocol):
@@ -185,6 +188,9 @@ class LiveLLMClient:
     ) -> LLMResponse:
         """Call the configured LLM provider with bounded retries on transient faults."""
         last_error: Exception | None = None
+        wall_t0 = time.perf_counter()
+        retry_count = 0
+        backoff_ms = 0.0
         for attempt in range(self.max_retries + 1):
             t0 = time.perf_counter()
             try:
@@ -205,15 +211,20 @@ class LiveLLMClient:
                         temperature=temperature,
                     )
                 resp.latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                resp.retry_count = retry_count
+                resp.backoff_ms = round(backoff_ms, 2)
+                resp.wall_latency_ms = round((time.perf_counter() - wall_t0) * 1000.0, 2)
                 return resp
             except Exception as exc:  # noqa: BLE001
                 last_error = exc
                 if attempt >= self.max_retries or not _is_retryable_error(exc):
                     raise
+                retry_count += 1
                 server_delay = _extract_retry_delay_seconds(exc)
                 exp_delay = min(45.0, self.base_backoff_s * (2**attempt))
                 delay = max(exp_delay, (server_delay + 1.0) if server_delay is not None else 0.0)
                 delay += random.uniform(0.2, 0.9)
+                backoff_ms += delay * 1000.0
                 time.sleep(delay)
 
         raise RuntimeError(f"LLM completion failed after retries: {last_error}") from last_error

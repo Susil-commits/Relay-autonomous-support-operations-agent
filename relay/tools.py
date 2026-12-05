@@ -61,6 +61,7 @@ class ToolExecutor:
         self.refund_cap = float(refund_cap)
         self.observed_orders: dict[str, dict[str, Any] | str] = {}
         self.refunded_orders: set[str] = set()
+        self.requires_approval_seen: bool = False
         self.issued_refunds: list[dict[str, Any]] = []
         self.escalations: list[dict[str, Any]] = []
         self.replies: list[str] = []
@@ -87,6 +88,7 @@ class ToolExecutor:
         )
         if not decision.allowed:
             if decision.code == "requires_approval":
+                self.requires_approval_seen = True
                 return {
                     "status": "requires_approval",
                     "order_id": normalize_order_id(order_id),
@@ -145,9 +147,11 @@ class ToolExecutor:
             refund_cap=self.refund_cap,
             observed_orders=self.observed_orders,
             refunded_orders=self.refunded_orders,
+            requires_approval_seen=self.requires_approval_seen,
         )
         if not decision.allowed:
             if decision.code == "requires_approval":
+                self.requires_approval_seen = True
                 payload = {
                     "status": "requires_approval",
                     "order_id": normalize_order_id(str((args or {}).get("order_id", ""))),

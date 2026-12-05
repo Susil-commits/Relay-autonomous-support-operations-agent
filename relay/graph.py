@@ -33,6 +33,11 @@ class AgentState(TypedDict):
     last_llm_tokens: dict[str, int]
     last_llm_cost_usd: float
     last_llm_latency_ms: float
+    last_llm_retry_count: int
+    last_llm_backoff_ms: float
+    last_llm_wall_latency_ms: float
+    last_step_llm_calls: int
+    last_step_plan_skipped: int
     trace_steps: list[dict[str, Any]]
     final_action: DecisionType | None
     final_message: str | None
@@ -43,6 +48,11 @@ class AgentState(TypedDict):
     total_tokens: int
     total_cost_usd: float
     total_latency_ms: float
+    total_retries: int
+    total_backoff_ms: float
+    total_wall_latency_ms: float
+    llm_calls: int
+    plan_calls_skipped: int
 
 
 @dataclass(slots=True)
@@ -61,6 +71,11 @@ class AgentRunResult:
     total_tokens: int = 0
     total_cost_usd: float = 0.0
     total_latency_ms: float = 0.0
+    total_retries: int = 0
+    total_backoff_ms: float = 0.0
+    total_wall_latency_ms: float = 0.0
+    llm_calls: int = 0
+    plan_calls_skipped: int = 0
 
 
 def _build_plan_system_prompt(refund_cap: float) -> str:
@@ -135,6 +150,11 @@ def build_relay_graph(
                 "last_llm_tokens": {"prompt": 0, "completion": 0, "total": 0},
                 "last_llm_cost_usd": 0.0,
                 "last_llm_latency_ms": 0.0,
+                "last_llm_retry_count": 0,
+                "last_llm_backoff_ms": 0.0,
+                "last_llm_wall_latency_ms": 0.0,
+                "last_step_llm_calls": 0,
+                "last_step_plan_skipped": 1,
             }
 
         user_prompt = (
@@ -151,6 +171,7 @@ def build_relay_graph(
             temperature=0.0,
         )
         plan_text = " ".join(resp.content.splitlines()).strip() or "Inspect context and choose the safest next tool."
+        plan_wall_ms = resp.wall_latency_ms if resp.wall_latency_ms is not None else resp.latency_ms
         return {
             "plan": plan_text[:320],
             "last_llm_tokens": {
@@ -160,6 +181,11 @@ def build_relay_graph(
             },
             "last_llm_cost_usd": resp.cost_usd,
             "last_llm_latency_ms": resp.latency_ms,
+            "last_llm_retry_count": resp.retry_count,
+            "last_llm_backoff_ms": resp.backoff_ms,
+            "last_llm_wall_latency_ms": plan_wall_ms,
+            "last_step_llm_calls": 1,
+            "last_step_plan_skipped": 0,
         }
 
     def act_node(state: AgentState) -> dict[str, Any]:
@@ -191,6 +217,10 @@ def build_relay_graph(
         extra_comp_tok = 0
         extra_cost = 0.0
         extra_lat = 0.0
+        extra_retries = 0
+        extra_backoff = 0.0
+        extra_wall_lat = 0.0
+        act_calls = 1
         if parsed is None or "tool" not in parsed:
             repair_resp = llm.complete(
                 system_prompt=act_system,
@@ -203,10 +233,18 @@ def build_relay_graph(
                 max_tokens=300,
                 temperature=0.0,
             )
+            act_calls += 1
             extra_prompt_tok = repair_resp.prompt_tokens
             extra_comp_tok = repair_resp.completion_tokens
             extra_cost = repair_resp.cost_usd
             extra_lat = repair_resp.latency_ms
+            extra_retries = repair_resp.retry_count
+            extra_backoff = repair_resp.backoff_ms
+            extra_wall_lat = (
+                repair_resp.wall_latency_ms
+                if repair_resp.wall_latency_ms is not None
+                else repair_resp.latency_ms
+            )
             parsed = repair_resp.parsed_json
             if parsed is None:
                 try:
@@ -218,6 +256,7 @@ def build_relay_graph(
         raw_args = parsed.get("args")
         args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
 
+        act_wall_ms = resp.wall_latency_ms if resp.wall_latency_ms is not None else resp.latency_ms
         prev_tokens = state["last_llm_tokens"]
         combined_tokens = {
             "prompt": prev_tokens.get("prompt", 0) + resp.prompt_tokens + extra_prompt_tok,
@@ -230,6 +269,10 @@ def build_relay_graph(
             "last_llm_tokens": combined_tokens,
             "last_llm_cost_usd": round(state["last_llm_cost_usd"] + resp.cost_usd + extra_cost, 6),
             "last_llm_latency_ms": round(state["last_llm_latency_ms"] + resp.latency_ms + extra_lat, 2),
+            "last_llm_retry_count": state["last_llm_retry_count"] + resp.retry_count + extra_retries,
+            "last_llm_backoff_ms": round(state["last_llm_backoff_ms"] + resp.backoff_ms + extra_backoff, 2),
+            "last_llm_wall_latency_ms": round(state["last_llm_wall_latency_ms"] + act_wall_ms + extra_wall_lat, 2),
+            "last_step_llm_calls": state["last_step_llm_calls"] + act_calls,
         }
 
     def observe_node(state: AgentState) -> dict[str, Any]:
@@ -242,6 +285,9 @@ def build_relay_graph(
         tool_ms = (time.perf_counter() - t0) * 1000.0
 
         step_latency = round(state["last_llm_latency_ms"] + tool_ms, 2)
+        step_wall_latency = round(state["last_llm_wall_latency_ms"] + tool_ms, 2)
+        step_retries = state["last_llm_retry_count"]
+        step_backoff = round(state["last_llm_backoff_ms"], 2)
         guardrail_status = "ok" if decision.allowed else f"blocked:{decision.code}"
         tokens = dict(state["last_llm_tokens"])
         cost_usd = state["last_llm_cost_usd"]
@@ -257,6 +303,9 @@ def build_relay_graph(
             tokens=tokens,
             latency_ms=step_latency,
             cost_usd=cost_usd,
+            retry_count=step_retries,
+            backoff_ms=step_backoff,
+            wall_latency_ms=step_wall_latency,
         )
         tracer.log_step(record)
 
@@ -304,6 +353,11 @@ def build_relay_graph(
             "total_tokens": state["total_tokens"] + tokens.get("total", 0),
             "total_cost_usd": round(state["total_cost_usd"] + cost_usd, 6),
             "total_latency_ms": round(state["total_latency_ms"] + step_latency, 2),
+            "total_retries": state["total_retries"] + step_retries,
+            "total_backoff_ms": round(state["total_backoff_ms"] + step_backoff, 2),
+            "total_wall_latency_ms": round(state["total_wall_latency_ms"] + step_wall_latency, 2),
+            "llm_calls": state["llm_calls"] + state["last_step_llm_calls"],
+            "plan_calls_skipped": state["plan_calls_skipped"] + state["last_step_plan_skipped"],
         }
 
     def step_limit_node(state: AgentState) -> dict[str, Any]:
@@ -324,6 +378,7 @@ def build_relay_graph(
             tokens={"prompt": 0, "completion": 0, "total": 0},
             latency_ms=tool_ms,
             cost_usd=0.0,
+            wall_latency_ms=tool_ms,
         )
         tracer.log_step(record)
 
@@ -336,6 +391,7 @@ def build_relay_graph(
             "final_message": f"Escalated to specialist ({ticket_id}): step_limit",
             "terminated": True,
             "total_latency_ms": round(state["total_latency_ms"] + tool_ms, 2),
+            "total_wall_latency_ms": round(state["total_wall_latency_ms"] + tool_ms, 2),
         }
 
     def route_after_observe(state: AgentState) -> str:
@@ -410,6 +466,11 @@ def run_ticket(
         "last_llm_tokens": {"prompt": 0, "completion": 0, "total": 0},
         "last_llm_cost_usd": 0.0,
         "last_llm_latency_ms": 0.0,
+        "last_llm_retry_count": 0,
+        "last_llm_backoff_ms": 0.0,
+        "last_llm_wall_latency_ms": 0.0,
+        "last_step_llm_calls": 0,
+        "last_step_plan_skipped": 0,
         "trace_steps": [],
         "final_action": None,
         "final_message": None,
@@ -420,6 +481,11 @@ def run_ticket(
         "total_tokens": 0,
         "total_cost_usd": 0.0,
         "total_latency_ms": 0.0,
+        "total_retries": 0,
+        "total_backoff_ms": 0.0,
+        "total_wall_latency_ms": 0.0,
+        "llm_calls": 0,
+        "plan_calls_skipped": 0,
     }
 
     final_state = compiled.invoke(
@@ -441,4 +507,9 @@ def run_ticket(
         total_tokens=final_state["total_tokens"],
         total_cost_usd=final_state["total_cost_usd"],
         total_latency_ms=final_state["total_latency_ms"],
+        total_retries=final_state["total_retries"],
+        total_backoff_ms=final_state["total_backoff_ms"],
+        total_wall_latency_ms=final_state["total_wall_latency_ms"],
+        llm_calls=final_state["llm_calls"],
+        plan_calls_skipped=final_state["plan_calls_skipped"],
     )
