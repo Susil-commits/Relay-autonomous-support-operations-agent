@@ -1,8 +1,12 @@
 # Relay — Autonomous Support-Operations Agent
 
 [![CI](https://github.com/Susil-commits/Relay-autonomous-support-operations-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Susil-commits/Relay-autonomous-support-operations-agent/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://relay-autonomous-support-operations-agent-v8skdk5qznynu5wl8jcc.streamlit.app/)
 
 Autonomous customer support-operations agent built with LangGraph and local Chroma that triages incoming tickets into `REPLY`, `REFUND` (auto-approved under a `$50.00` cap), or `ESCALATE` with code-enforced financial guardrails.
+
+- **Try it live:** https://relay-autonomous-support-operations-agent-v8skdk5qznynu5wl8jcc.streamlit.app/
+- **New to the project?** Start with the [Plain-English Guide](docs/guide.md) or browse the [Documentation Index](docs/README.md).
 
 ---
 
@@ -157,9 +161,15 @@ Final Action: ESCALATE | Steps: 2 | Tokens: 1913 | Cost: $0.000507
 ├── README.md
 ├── pytest.ini
 ├── requirements.txt           # Pinned package versions
-├── app.py                     # Streamlit console, HITL approval queue & trace viewer
+├── app.py                     # Streamlit console, HITL queue, KB/orders & layman guide
 ├── assets/demo.gif            # Live Streamlit walkthrough capture
 ├── docs/
+│   ├── README.md              # Documentation index by audience
+│   ├── guide.md               # Plain-English guide for non-technical readers
+│   ├── architecture.md        # LangGraph state machine & module walkthrough
+│   ├── guardrails-and-safety.md # Code-enforced invariants, error codes & HITL queue
+│   ├── eval-and-observability.md # Eval harness, unsafe-action audit & step tracing
+│   ├── deployment.md          # Local, Docker & Streamlit Cloud deployment guide
 │   ├── PLAN.md                # Original build plan
 │   └── design-decisions.md    # Guardrail, LangGraph, and fallback design memo
 ├── data/
