@@ -7,7 +7,7 @@ chromadb==1.5.9
 chroma-hnswlib==0.7.6
 onnxruntime==1.32.0
 numpy==2.4.6
-posthog==8.16.0
+posthog==8.19.1
 groq==1.7.0
 google-genai==3.9.0
 pydantic==2.14.4
