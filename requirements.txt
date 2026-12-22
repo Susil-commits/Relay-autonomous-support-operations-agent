@@ -6,7 +6,7 @@ langchain-core==1.9.3
 chromadb==1.5.9
 chroma-hnswlib==0.7.6
 onnxruntime==1.32.0
-numpy==2.4.6
+numpy==2.5.5
 posthog==8.16.0
 groq==1.7.0
 google-genai==3.9.0
