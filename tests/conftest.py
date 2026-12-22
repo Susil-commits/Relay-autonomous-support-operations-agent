@@ -28,6 +28,10 @@ class DeterministicHashEmbeddingFunction(EmbeddingFunction[Documents]):
     def get_config(self) -> dict[str, int]:
         return {"dims": self.dims}
 
+    @classmethod
+    def build_from_config(cls, config: dict[str, int]) -> "DeterministicHashEmbeddingFunction":
+        return cls(dims=int(config.get("dims", 64)))
+
     def __call__(self, input: Documents) -> Embeddings:
         vectors: Embeddings = []
         for text in input:

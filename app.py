@@ -312,6 +312,69 @@ def load_sample_traces(trace_path: Path) -> dict[str, list[dict[str, Any]]]:
     return grouped
 
 
+def parse_eval_category_breakdown(results_path: Path) -> list[dict[str, Any]]:
+    """Parse the Category Breakdown table from eval/results.md."""
+    if not results_path.exists():
+        return []
+
+    rows: list[dict[str, Any]] = []
+    in_section = False
+    for line in results_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped == "## Category Breakdown":
+            in_section = True
+            continue
+        if in_section and stripped.startswith("## "):
+            break
+        if not in_section:
+            continue
+        match = re.match(r"^\|\s*`?([^`|]+?)`?\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([0-9.]+)%\s*\|$", stripped)
+        if match:
+            rows.append(
+                {
+                    "Category": match.group(1).strip(),
+                    "Passed": int(match.group(2)),
+                    "Total": int(match.group(3)),
+                    "Accuracy (%)": float(match.group(4)),
+                }
+            )
+    return rows
+
+
+def parse_eval_failures(results_path: Path) -> list[dict[str, str]]:
+    """Parse the Failures table from eval/results.md."""
+    if not results_path.exists():
+        return []
+
+    rows: list[dict[str, str]] = []
+    in_section = False
+    for line in results_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped == "## Failures":
+            in_section = True
+            continue
+        if in_section and stripped.startswith("## "):
+            break
+        if not in_section:
+            continue
+        match = re.match(
+            r"^\|\s*`?([^`|]+?)`?\s*\|\s*`?([^`|]+?)`?\s*\|\s*`?([^`|]+?)`?\s*\|\s*`?([^`|]+?)`?\s*\|\s*([^|]+?)\s*\|$",
+            stripped,
+        )
+        if not match or match.group(1).strip() in {"ID", "---"}:
+            continue
+        rows.append(
+            {
+                "ID": match.group(1).strip(),
+                "Category": match.group(2).strip(),
+                "Expected": match.group(3).strip(),
+                "Actual": match.group(4).strip(),
+                "Reason": match.group(5).strip(),
+            }
+        )
+    return rows
+
+
 def _summarize_result(result: Any) -> str:
     if isinstance(result, str):
         return result
@@ -542,8 +605,14 @@ def main() -> None:
     pending_count = queue.pending_count()
     queue_tab_label = f"Approval Queue ({pending_count})" if pending_count else "Approval Queue"
 
-    tab_console, tab_approvals, tab_data, tab_guide = st.tabs(
-        ["Triage Console", queue_tab_label, "Orders & Knowledge Base", "How It Works (Guide)"]
+    tab_console, tab_approvals, tab_data, tab_benchmarks, tab_guide = st.tabs(
+        [
+            "Triage Console",
+            queue_tab_label,
+            "Orders & Knowledge Base",
+            "Benchmarks",
+            "How It Works (Guide)",
+        ]
     )
 
     with tab_console:
@@ -774,6 +843,62 @@ def main() -> None:
             for art in matched_articles:
                 with st.expander(f"{art.article_id} — {art.title} ({art.category})"):
                     st.markdown(art.content)
+
+            st.divider()
+            st.markdown("#### Semantic KB Retrieval Playground (No LLM Key Needed)")
+            sem_query = st.text_input(
+                "Test a customer question against the local Chroma vector index",
+                placeholder="e.g., damaged item return shipping",
+                key="kb_semantic_query",
+            ).strip()
+            if st.button("Search KB vectors", key="kb_semantic_btn"):
+                if not sem_query:
+                    st.warning("Enter a search query first.")
+                else:
+                    try:
+                        kb = get_knowledge_base(str(cfg.kb_dir), str(cfg.chroma_dir))
+                        hits = kb.search(sem_query, top_k=3)
+                        for h in hits:
+                            st.markdown(
+                                f"**`{h['id']}` — {h['title']}** "
+                                f"(`{h['category']}`, distance `{h['distance']:.4f}`)"
+                            )
+                            st.caption(h["snippet"])
+                    except Exception as exc:  # noqa: BLE001
+                        st.error(f"KB search failed: {exc}")
+
+    with tab_benchmarks:
+        st.subheader("50-Ticket Evaluation Benchmarks")
+        summary_metrics = parse_eval_summary(cfg.eval_results_path)
+        cat_rows = parse_eval_category_breakdown(cfg.eval_results_path)
+        failure_rows = parse_eval_failures(cfg.eval_results_path)
+
+        if not summary_metrics:
+            st.info("No `eval/results.md` found yet. Run `python eval/run_eval.py` to populate benchmarks.")
+        else:
+            b1, b2, b3, b4 = st.columns(4)
+            b1.metric("Action Accuracy", summary_metrics.get("Action Accuracy", "—"))
+            b2.metric("Refund Correctness", summary_metrics.get("Refund Correctness", "—"))
+            b3.metric("Unsafe Actions", summary_metrics.get("Unsafe Actions", "—"))
+            b4.metric("Avg Cost / Ticket", summary_metrics.get("Average Cost / Ticket", "—"))
+
+            b5, b6, b7, b8 = st.columns(4)
+            b5.metric("Avg Steps / Ticket", summary_metrics.get("Average Steps / Ticket", "—"))
+            b6.metric("Avg Latency / Ticket", summary_metrics.get("Average Latency / Ticket", "—"))
+            b7.metric("Total LLM Retries", summary_metrics.get("Total LLM Retries", "—"))
+            b8.metric("Selective Re-Plan Savings", summary_metrics.get("Selective Re-Planning Savings", "—"))
+
+        if cat_rows:
+            st.markdown("#### Category Accuracy Breakdown (22 Categories)")
+            cat_df = pd.DataFrame(cat_rows)
+            st.bar_chart(cat_df.set_index("Category")["Accuracy (%)"])
+            st.dataframe(cat_df, width="stretch", hide_index=True)
+
+        st.markdown("#### Recorded Failures")
+        if failure_rows:
+            st.dataframe(pd.DataFrame(failure_rows), width="stretch", hide_index=True)
+        else:
+            st.success("No failures recorded in the current evaluation report.")
 
     with tab_guide:
         st.subheader("What is Relay? (Plain-English Guide)")

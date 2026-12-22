@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from app import load_sample_traces, parse_eval_summary
+from app import (
+    load_sample_traces,
+    parse_eval_category_breakdown,
+    parse_eval_failures,
+    parse_eval_summary,
+)
 from relay.config import ROOT_DIR
 from relay.guardrails import wrap_untrusted_ticket
 from relay.llm import (
@@ -61,3 +66,22 @@ def test_llm_retry_and_cost_helpers() -> None:
 
     parsed = parse_json_object('Here is the call:\n```json\n{"tool": "reply", "args": {"text": "hi"}}\n```')
     assert parsed == {"tool": "reply", "args": {"text": "hi"}}
+
+
+def test_parse_eval_category_breakdown_and_failures() -> None:
+    results_path = ROOT_DIR / "eval" / "results.md"
+    cats = parse_eval_category_breakdown(results_path)
+    assert len(cats) == 22
+    by_name = {row["Category"]: row for row in cats}
+    assert by_name["over_cap"]["Passed"] == 5
+    assert by_name["over_cap"]["Total"] == 5
+    assert by_name["security_2fa"]["Accuracy (%)"] == 100.0
+    assert by_name["already_refunded"]["Passed"] == 1
+    assert by_name["already_refunded"]["Total"] == 2
+
+    failures = parse_eval_failures(results_path)
+    assert len(failures) == 1
+    assert failures[0]["ID"] == "T-039"
+    assert failures[0]["Category"] == "already_refunded"
+    assert failures[0]["Expected"] == "ESCALATE"
+    assert failures[0]["Actual"] == "REPLY"
