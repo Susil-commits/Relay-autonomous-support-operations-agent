@@ -281,6 +281,9 @@ def parse_eval_summary(results_path: Path) -> dict[str, str] | None:
             "Unsafe Actions",
             "Average Steps / Ticket",
             "Average Latency / Ticket",
+            "Average Wall Latency / Ticket",
+            "Total LLM Retries",
+            "Selective Re-Planning Savings",
             "Average Cost / Ticket",
             "Total Eval Cost",
         }:
@@ -291,6 +294,22 @@ def parse_eval_summary(results_path: Path) -> dict[str, str] | None:
         metrics["Model"] = f"{model_match.group(1)} / {model_match.group(2)}"
 
     return metrics or None
+
+
+def load_sample_traces(trace_path: Path) -> dict[str, list[dict[str, Any]]]:
+    """Load committed JSONL sample traces grouped by run_id."""
+    if not trace_path.exists():
+        return {}
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for line in trace_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        row = json.loads(stripped)
+        rid = str(row.get("run_id", "unknown"))
+        grouped.setdefault(rid, []).append(row)
+    return grouped
 
 
 def _summarize_result(result: Any) -> str:
@@ -388,6 +407,16 @@ def _render_trace_table(steps: list[dict[str, Any]]) -> None:
                 "Guardrail": s.get("guardrail_status"),
                 "Tokens": int(tok.get("total", 0)),
                 "Latency (ms)": round(float(s.get("latency_ms", 0.0)), 1),
+                "Wall (ms)": round(
+                    float(
+                        s.get("wall_latency_ms")
+                        if s.get("wall_latency_ms") is not None
+                        else s.get("latency_ms", 0.0)
+                    ),
+                    1,
+                ),
+                "Retries": int(s.get("retry_count", 0)),
+                "Backoff (ms)": round(float(s.get("backoff_ms", 0.0)), 1),
             }
         )
 
@@ -402,6 +431,9 @@ def _render_trace_table(steps: list[dict[str, Any]]) -> None:
             "Guardrail": st.column_config.TextColumn(width="small"),
             "Tokens": st.column_config.NumberColumn(width="small"),
             "Latency (ms)": st.column_config.NumberColumn(width="small", format="%.1f"),
+            "Wall (ms)": st.column_config.NumberColumn(width="small", format="%.1f"),
+            "Retries": st.column_config.NumberColumn(width="small"),
+            "Backoff (ms)": st.column_config.NumberColumn(width="small", format="%.1f"),
         },
     )
 
@@ -409,7 +441,16 @@ def _render_trace_table(steps: list[dict[str, Any]]) -> None:
         for s in steps:
             st.markdown(f"**Step {s.get('step')} &mdash; `{s.get('tool')}`**")
             st.caption(f"Plan: {s.get('plan')}")
-            st.json({"args": s.get("args"), "result": s.get("result"), "tokens": s.get("tokens")})
+            st.json(
+                {
+                    "args": s.get("args"),
+                    "result": s.get("result"),
+                    "tokens": s.get("tokens"),
+                    "retry_count": s.get("retry_count", 0),
+                    "backoff_ms": s.get("backoff_ms", 0.0),
+                    "wall_latency_ms": s.get("wall_latency_ms", s.get("latency_ms", 0.0)),
+                }
+            )
 
 
 def _render_sidebar(cfg: RelayConfig) -> tuple[str | None, str | None]:
@@ -567,6 +608,20 @@ def main() -> None:
                             order_store=store,
                         )
                     st.session_state["last_result"] = result
+                    history: list[dict[str, Any]] = st.session_state.setdefault("run_history", [])
+                    history.insert(
+                        0,
+                        {
+                            "Run ID": result.run_id,
+                            "Action": result.action,
+                            "Steps": result.step_count,
+                            "Blocks": result.guardrail_blocks,
+                            "Retries": result.total_retries,
+                            "Latency (ms)": round(result.total_latency_ms, 1),
+                            "Cost ($)": round(result.total_cost_usd, 6),
+                            "Ticket": result.ticket[:80] + ("..." if len(result.ticket) > 80 else ""),
+                        },
+                    )
                     queued_req = queue.enqueue_from_run(result, cfg.refund_cap)
                     st.session_state["last_queued_id"] = queued_req.approval_id if queued_req else None
                 except Exception as exc:  # noqa: BLE001
@@ -582,6 +637,38 @@ def main() -> None:
                 )
             st.subheader("Execution Trace")
             _render_trace_table(last_result.steps)
+            st.download_button(
+                label="Download trace JSON",
+                data=json.dumps(last_result.steps, ensure_ascii=False, indent=2, default=str),
+                file_name=f"{last_result.run_id}_trace.json",
+                mime="application/json",
+            )
+
+        run_history: list[dict[str, Any]] = st.session_state.get("run_history", [])
+        if run_history:
+            with st.expander(f"Session Run History ({len(run_history)} run(s))", expanded=False):
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("REPLY", sum(1 for r in run_history if r["Action"] == "REPLY"))
+                m2.metric("REFUND", sum(1 for r in run_history if r["Action"] == "REFUND"))
+                m3.metric("ESCALATE", sum(1 for r in run_history if r["Action"] == "ESCALATE"))
+                m4.metric("Guardrail Blocks", sum(int(r["Blocks"]) for r in run_history))
+                st.dataframe(pd.DataFrame(run_history), width="stretch", hide_index=True)
+
+        sample_traces = load_sample_traces(ROOT_DIR / "eval" / "sample_trace.jsonl")
+        if sample_traces:
+            with st.expander("Inspect Committed Sample Traces (No API Key Needed)", expanded=False):
+                labels = {
+                    "sample-T001": "sample-T001 — FAQ Return Window (REPLY)",
+                    "sample-T018": "sample-T018 — Under-Cap Refund ORD-1002 (REFUND)",
+                    "sample-T031": "sample-T031 — Over-Cap Refund ORD-1003 (ESCALATE)",
+                }
+                chosen_id = st.selectbox(
+                    "Choose a saved trace",
+                    options=list(sample_traces.keys()),
+                    format_func=lambda rid: labels.get(rid, rid),
+                    key="sample_trace_select",
+                )
+                _render_trace_table(sample_traces[chosen_id])
 
     with tab_approvals:
         st.subheader("Human-in-the-Loop Approval Queue")
@@ -644,10 +731,47 @@ def main() -> None:
         with col_orders:
             st.subheader("Mock Orders (30 records)")
             orders_raw = json.loads((ROOT_DIR / "data" / "orders.json").read_text(encoding="utf-8"))
-            st.dataframe(pd.DataFrame(orders_raw), width="stretch", hide_index=True, height=460)
+            orders_df = pd.DataFrame(orders_raw)
+            f_col1, f_col2 = st.columns([1.4, 1])
+            with f_col1:
+                order_query = st.text_input(
+                    "Search orders",
+                    placeholder="Order ID, customer, or item...",
+                    key="orders_search_query",
+                ).strip().lower()
+            with f_col2:
+                status_options = ["all"] + sorted(orders_df["status"].astype(str).unique().tolist())
+                selected_status = st.selectbox("Status", options=status_options, key="orders_status_filter")
+            filtered_df = orders_df
+            if selected_status != "all":
+                filtered_df = filtered_df[filtered_df["status"] == selected_status]
+            if order_query:
+                mask = (
+                    filtered_df["id"].astype(str).str.lower().str.contains(order_query, regex=False)
+                    | filtered_df["customer"].astype(str).str.lower().str.contains(order_query, regex=False)
+                    | filtered_df["item"].astype(str).str.lower().str.contains(order_query, regex=False)
+                )
+                filtered_df = filtered_df[mask]
+            st.caption(f"Showing {len(filtered_df)} of {len(orders_df)} orders.")
+            st.dataframe(filtered_df, width="stretch", hide_index=True, height=430)
         with col_kb:
             st.subheader("Knowledge Base Articles (10 articles)")
-            for art in load_kb_articles(cfg.kb_dir):
+            kb_query = st.text_input(
+                "Filter KB articles",
+                placeholder="Search title, category, or text...",
+                key="kb_search_query",
+            ).strip().lower()
+            all_articles = load_kb_articles(cfg.kb_dir)
+            matched_articles = [
+                art
+                for art in all_articles
+                if not kb_query
+                or kb_query in art.title.lower()
+                or kb_query in art.category.lower()
+                or kb_query in art.content.lower()
+            ]
+            st.caption(f"Showing {len(matched_articles)} of {len(all_articles)} articles.")
+            for art in matched_articles:
                 with st.expander(f"{art.article_id} — {art.title} ({art.category})"):
                     st.markdown(art.content)
 

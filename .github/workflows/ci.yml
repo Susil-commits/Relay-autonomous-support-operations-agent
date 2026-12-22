@@ -25,5 +25,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Syntax check
+        run: python -m compileall -q relay app.py eval tests
+
       - name: Run offline test suite
         run: python -m pytest -v

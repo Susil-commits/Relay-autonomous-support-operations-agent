@@ -21,6 +21,13 @@ class DeterministicHashEmbeddingFunction(EmbeddingFunction[Documents]):
     def __init__(self, dims: int = 64) -> None:
         self.dims = dims
 
+    @staticmethod
+    def name() -> str:
+        return "deterministic-hash"
+
+    def get_config(self) -> dict[str, int]:
+        return {"dims": self.dims}
+
     def __call__(self, input: Documents) -> Embeddings:
         vectors: Embeddings = []
         for text in input:
